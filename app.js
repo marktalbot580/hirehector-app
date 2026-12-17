@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CFG = window.HH_CONFIG;
-  const APP_VERSION = '1.5.8';
+  const APP_VERSION = '1.5.9';
   const FORCE_PW = /type=(invite|recovery)/.test(location.hash);
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
   const $ = (s, r) => (r || document).querySelector(s);
@@ -254,12 +254,20 @@
     toast('Approved. Filed in Contracts / ' + b.hire_date.slice(0, 4) + ' and added to the calendar'); render.keep = true; render();
   }
 
+  /* Other hires on the same date that need the same van. An unset van counts as a possible clash. */
+  function clashes(b) {
+    if (!b.hire_date || b.status === 'refund') return [];
+    return S.bookings.filter((x) => x.id !== b.id && x.hire_date === b.hire_date && x.status !== 'refund' && (!b.van || !x.van || b.van === 'Both' || x.van === 'Both' || b.van === x.van));
+  }
+  function clashText(list) { return list.map((x) => x.client + ' (' + vanLabel(x) + ', ' + TONES[x.status][2].toLowerCase() + ')').join(', '); }
+
   function viewBooking(id) {
     const b = S.bookings.find((x) => x.id === id);
     if (!b) return '<p>Booking not found. <a href="#/bookings">Back to bookings</a></p>';
     const c = calc(b);
     const fuel = fuelEst(b);
     return '<header><a class="link" href="#/bookings">&lsaquo; Bookings</a><h1>' + esc(b.client) + '</h1><div class="row">' + chip(b.status) + '<span class="sub">' + esc(longDate(b.hire_date)) + ' · ' + esc(vanLabel(b)) + '</span></div></header>' +
+      (clashes(b).length ? '<div class="notice err" role="alert"><b>Possible double booking.</b> Also on this date: ' + esc(clashText(clashes(b))) + '.</div>' : '') +
       '<section class="card stack"><h2>Money</h2><div><div class="kv"><span>Hire price</span><b>' + money(c.cost) + '</b></div><div class="kv"><span>Booking fee (' + Math.round(feeShare() * 1000) / 10 + '%)</span><b>' + money(c.fee) + '</b></div><div class="kv"><span>Paid so far</span><b>' + money(c.paid) + '</b></div><div class="kv tot"><span>Still to pay</span><b>' + money(Math.max(c.cost - c.paid, 0)) + '</b></div></div>' +
       '<div class="sub">' + esc(milesLine(b)) + (fuel != null ? ' (estimate)' : '') + '</div></section>' +
       workflowCard(b) +
@@ -572,6 +580,10 @@
       } else if (kind === 'booking') {
         const row = { client: v.client, email: v.email || null, phone: v.phone || null, address: v.address || null, hire_date: v.hire_date || null, van: v.van || null, cost: num(v.cost), paid: num(v.paid), journey: v.journey || null, miles_per_van: v.miles_per_van === '' ? null : num(v.miles_per_van), status: v.status, note: v.note || null };
         const id = form.dataset.id;
+        const old = id ? S.bookings.find((x) => x.id === id) : null;
+        const moved = !old || old.hire_date !== row.hire_date || old.van !== row.van || (old.status === 'refund' && row.status !== 'refund');
+        const other = moved ? clashes(Object.assign({ id }, row)) : [];
+        if (other.length && !confirm('Possible double booking on ' + longDate(row.hire_date) + ': ' + clashText(other) + '.\n\nSave anyway?')) return;
         const res = id ? await sb.from('bookings').update(row).eq('id', id).select().single() : await sb.from('bookings').insert(row).select().single();
         if (res.error) throw res.error;
         if (id) S.bookings = S.bookings.map((x) => (x.id === id ? res.data : x)); else S.bookings.push(res.data);
