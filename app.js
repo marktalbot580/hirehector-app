@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CFG = window.HH_CONFIG;
-  const APP_VERSION = '1.5.7';
+  const APP_VERSION = '1.5.8';
   const FORCE_PW = /type=(invite|recovery)/.test(location.hash);
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
   const $ = (s, r) => (r || document).querySelector(s);
@@ -471,7 +471,7 @@
       else if (a === 'cyear') { S.contractYear = el.dataset.v; render.keep = true; render(); }
       else if (a === 'calprev' || a === 'calnext') { const d = new Date(S.cal.y, S.cal.m + (a === 'calnext' ? 1 : -1), 1); S.cal = { y: d.getFullYear(), m: d.getMonth() }; render.keep = true; render(); }
       else if (a === 'caltoday') { S.cal = null; render.keep = true; render(); }
-      else if (a === 'caljump') { const d = pd(el.dataset.d); S.cal = { y: d.getFullYear(), m: d.getMonth() }; render(); window.scrollTo(0, 0); }
+      else if (a === 'caljump') { e.preventDefault(); const d = pd(el.dataset.d); S.cal = { y: d.getFullYear(), m: d.getMonth() }; render(); window.scrollTo(0, 0); }
       else if (a === 'signout') { await sb.auth.signOut(); }
       else if (a === 'forgot') {
         const em = ($('#em') || {}).value; if (!em) { render.err = 'Type your email above first, then press the link button.'; render(); return; }
