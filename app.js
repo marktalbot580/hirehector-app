@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CFG = window.HH_CONFIG;
-  const APP_VERSION = '1.5.11';
+  const APP_VERSION = '1.5.12';
   const FORCE_PW = /type=(invite|recovery)/.test(location.hash);
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
   const $ = (s, r) => (r || document).querySelector(s);
@@ -123,14 +123,14 @@
     const done = S.bookings.filter((b) => b.status === 'complete');
     const chase = S.bookings.filter((b) => b.status === 'booked' || b.status === 'quote');
     const taken = S.bookings.filter((b) => b.status === 'complete' || b.status === 'booked').reduce((t, b) => t + num(b.paid), 0);
-    const recent = S.bookings.filter((b) => b.hire_date < TODAY && b.status !== 'quote').slice(-5).reverse();
-    return '<header><div class="sub">' + longDate(TODAY) + '</div><h1>Hello</h1></header>' + draftCard() + notices() +
+    const recent = S.bookings.filter((b) => b.hire_date < TODAY && b.status !== 'quote').slice(-3).reverse();
+    return '<header><div class="sub">' + longDate(TODAY) + '</div><h1>Hello</h1></header>' +
+      '<div class="row"><a class="btn" href="#/new">New quote</a><a class="btn2" href="#/calendar">Calendar</a></div>' + notices() + draftCard() +
       '<div class="grid"><div class="card tile"><div class="eyebrow">Upcoming</div><div class="n">' + up.length + '</div><div class="sub">' + (up[0] ? esc(up[0].client) + ', ' + shortDate(up[0].hire_date) : 'Nothing booked') + '</div></div>' +
       '<div class="card tile"><div class="eyebrow">Jobs completed</div><div class="n">' + done.length + '</div></div>' +
       '<div class="card tile"><div class="eyebrow">Balances to collect</div><div class="n" style="color:#9B2C26">' + money(up.reduce((t, b) => t + due(b), 0)) + '</div></div>' +
       '<div class="card tile"><div class="eyebrow">Taken so far</div><div class="n">' + money(taken) + '</div></div></div>' +
-      '<div class="row"><a class="btn" href="#/new">New quote</a><a class="btn2" href="#/calendar">Calendar</a></div>' +
-      '<section class="card"><h2>Coming up</h2>' + (up.length ? up.map(bookingRow).join('') : '<p class="sub">No upcoming bookings.</p>') + '</section>' +
+      '<section class="card"><h2>Coming up</h2>' + (up.length ? up.slice(0, 5).map(bookingRow).join('') + (up.length > 5 ? '<a class="item" href="#/bookings">See all ' + up.length + ' upcoming &rsaquo;</a>' : '') : '<p class="sub">No upcoming bookings.</p>') + '</section>' +
       '<section class="card"><h2>Chase up</h2><div class="sub">Quotes not yet accepted and balances not yet paid.</div>' + (chase.length ? chase.map((b) => '<a class="item" href="#/booking/' + b.id + '"><div class="grow"><b>' + esc(b.client) + '</b><div class="sub">' + shortDate(b.hire_date) + '</div></div>' + chip(b.status) + '<b style="color:#9B2C26">' + (b.status === 'quote' ? 'Quote ' + money(b.cost) : money(due(b)) + ' due') + '</b></a>').join('') : '<p class="sub">Nothing to chase.</p>') + '</section>' +
       '<section class="card"><h2>Recent jobs</h2>' + recent.map(bookingRow).join('') + '</section>';
   }
@@ -156,11 +156,11 @@
   function setDraft(o) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(o)); } catch (e) { /* storage unavailable */ } }
   function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } }
   function draftHasContent(d) { return !!(d && (d.client || d.email || d.phone || d.hire_date || d.address || d.journey || d.note)); }
-  function bookingForm(b, draft) {
+  function bookingForm(b, draft, bare) {
     b = b || Object.assign({ van: 'Both', status: 'quote', cost: autoPrice('Both'), paid: 0 }, draft || {});
     const f = (n, label, type, val, extra) => '<div class="fld ' + ((extra && extra.wide) ? 'wide' : '') + '"><label for="f_' + n + '">' + label + '</label><input id="f_' + n + '" name="' + n + '" type="' + type + '" value="' + esc(val == null ? '' : val) + '" ' + ((extra && extra.attrs) || '') + '></div>';
     const sel = (n, label, opts, val) => '<div class="fld"><label for="f_' + n + '">' + label + '</label><select id="f_' + n + '" name="' + n + '">' + opts.map((o) => '<option value="' + o[0] + '"' + (String(val || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
-    return '<form class="card stack" data-form="booking" data-id="' + (b.id || '') + '"><div class="form">' +
+    return '<form class="' + (bare ? '' : 'card ') + 'stack" data-form="booking" data-id="' + (b.id || '') + '"><div class="form">' +
       f('client', 'Client name', 'text', b.client, { attrs: 'required' }) + f('email', 'Email', 'email', b.email) + f('phone', 'Phone', 'tel', b.phone) + f('hire_date', 'Date of hire', 'date', b.hire_date) +
       f('address', 'Address', 'text', b.address, { wide: true }) +
       sel('van', 'Van', [['Both', 'Both vans'], ['Hector', 'Hector'], ['Helga', 'Helga'], ['', 'Not set']], b.van) +
@@ -169,8 +169,8 @@
       '<div class="fld wide"><label for="f_journey">Journeys</label><textarea id="f_journey" name="journey">' + esc(b.journey) + '</textarea></div>' +
       f('miles_per_van', 'Miles per van (road, from base and back)', 'number', b.miles_per_van, { attrs: 'min="0" step="0.1"' }) +
       '<div class="fld wide"><label for="f_note">Note</label><input id="f_note" name="note" type="text" value="' + esc(b.note) + '"></div></div>' +
-      '<div class="row"><button class="btn" type="submit">Save booking</button><button class="btn2" type="button" data-act="suggest">Suggest price from Settings</button>' +
-      (b.id ? '<button class="btn2 danger" type="button" data-act="delbooking" data-id="' + b.id + '">Delete</button>' : '') + '</div></form>';
+      '<div class="savebar"><button class="btn" type="submit">Save booking</button><button class="btn2" type="button" data-act="suggest">Suggest price from Settings</button></div>' +
+      (b.id ? '<div class="row"><button class="btn2 danger" type="button" data-act="delbooking" data-id="' + b.id + '">Delete booking</button></div>' : '') + '</form>';
   }
 
   function clientUrl(b) { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'client.html?t=' + b.quote_token; }
@@ -239,12 +239,12 @@
   function notices() {
     const ev = [];
     S.bookings.forEach((b) => {
-      const t = b.signed_at || b.accepted_at; if (!t) return;
-      if (b.acknowledged_at && new Date(b.acknowledged_at) >= new Date(t)) return;
-      ev.push({ b, t, text: b.signed_at ? b.client + ' has signed their agreement' : b.client + ' has accepted their quote' });
+      const cs = b.contract_status || (b.status === 'booked' ? 'review' : null);
+      if (cs === 'signed') ev.push({ b, t: b.signed_at, text: b.client + ' has signed their agreement', hint: 'check it and approve' });
+      else if (cs === 'review' && b.accepted_at && !b.contract_file) ev.push({ b, t: b.accepted_at, text: b.client + ' has accepted their quote', hint: 'review the agreement and send the signing link' });
     });
     if (!ev.length) return '';
-    return '<section class="card stack" style="border-color:#B5D8BC;background:#F3FAF4"><h2>New</h2>' + ev.sort((x, y) => (x.t < y.t ? 1 : -1)).map((e) => '<div class="row sp"><a class="grow" href="#/booking/' + e.b.id + '"><b>' + esc(e.text) + '</b><div class="sub">' + esc(stamp(e.t)) + (e.b.signed_at ? ' · check it and approve' : ' · review the agreement') + '</div></a><button class="btn2" data-act="ack" data-id="' + e.b.id + '">Done</button></div>').join('') + '</section>';
+    return '<section class="card stack" style="border-color:#B5D8BC;background:#F3FAF4"><h2>Needs you</h2>' + ev.sort((x, y) => ((x.b.hire_date || '') > (y.b.hire_date || '') ? 1 : -1)).map((e) => '<a class="item" href="#/booking/' + e.b.id + '"><div class="grow"><b>' + esc(e.text) + '</b><div class="sub">' + (e.b.hire_date ? shortDate(e.b.hire_date) + ' · ' : '') + esc(e.hint) + '</div></div><span class="btn2">Open</span></a>').join('') + '</section>';
   }
   async function approveSigned(id) {
     const b = S.bookings.find((x) => x.id === id); if (!b || !b.hire_date) { toast('Add the date of hire first.'); return; }
@@ -262,6 +262,7 @@
   }
   function clashText(list) { return list.map((x) => x.client + ' (' + vanLabel(x) + ', ' + TONES[x.status][2].toLowerCase() + ')').join(', '); }
 
+  function fold(title, inner, open) { return '<details class="fold card"' + (open ? ' open' : '') + '><summary>' + title + '</summary><div class="stack" style="margin-top:12px">' + inner + '</div></details>'; }
   function viewBooking(id) {
     const b = S.bookings.find((x) => x.id === id);
     if (!b) return '<p>Booking not found. <a href="#/bookings">Back to bookings</a></p>';
@@ -269,17 +270,17 @@
     const fuel = fuelEst(b);
     return '<header><a class="link" href="#/bookings">&lsaquo; Bookings</a><h1>' + esc(b.client) + '</h1><div class="row">' + chip(b.status) + '<span class="sub">' + esc(longDate(b.hire_date)) + ' · ' + esc(vanLabel(b)) + '</span></div></header>' +
       (clashes(b).length ? '<div class="notice err" role="alert"><b>Possible double booking.</b> Also on this date: ' + esc(clashText(clashes(b))) + '.</div>' : '') +
-      '<section class="card stack"><h2>Money</h2><div><div class="kv"><span>Hire price</span><b>' + money(c.cost) + '</b></div><div class="kv"><span>Booking fee (' + Math.round(feeShare() * 1000) / 10 + '%)</span><b>' + money(c.fee) + '</b></div><div class="kv"><span>Paid so far</span><b>' + money(c.paid) + '</b></div><div class="kv tot"><span>Still to pay</span><b>' + money(Math.max(c.cost - c.paid, 0)) + '</b></div></div>' +
-      '<div class="sub">' + esc(milesLine(b)) + (fuel != null ? ' (estimate)' : '') + '</div></section>' +
       workflowCard(b) +
-      '<section class="card stack"><h2>Documents</h2><div class="row"><button class="btn" data-act="doc" data-kind="quote" data-id="' + b.id + '">Quote PDF</button><button class="btn" data-act="doc" data-kind="contract" data-id="' + b.id + '">Contract PDF</button><button class="btn" data-act="doc" data-kind="invoice" data-id="' + b.id + '">Invoice PDF</button></div>' +
-      '<div class="sub">On a phone the share sheet opens with the PDF attached, so you can choose Mail or Gmail and press send.' + (b.email ? ' Client email: ' + esc(b.email) : ' Add the client email below first.') + '</div>' +
-      (b.contract_file ? '<div class="row"><span>Contract on file: ' + esc(b.contract_file.split('/').pop()) + '</span><button class="btn2" data-act="openfile" data-path="' + esc(b.contract_file) + '">Open</button></div>' : '<div class="sub">No contract filed yet. Making the contract PDF files it in Contracts / ' + esc((b.hire_date || '').slice(0, 4)) + '.</div>') + '</section>' +
       '<section class="card stack"><h2>Next steps</h2><div class="row">' +
       (b.status === 'quote' ? '<button class="btn2" data-act="setstatus" data-s="booked" data-id="' + b.id + '">Client accepted: mark as booked</button>' : '') +
       (b.status === 'booked' ? '<button class="btn2" data-act="setstatus" data-s="complete" data-id="' + b.id + '">Mark as complete</button>' : '') +
       (b.hire_date ? '<a class="btn2" target="_blank" rel="noopener" href="' + gcalLink(b) + '">Add to Google Calendar</a>' : '') + '</div></section>' +
-      '<h2>Edit booking</h2>' + bookingForm(b);
+      fold('Money', '<div><div class="kv"><span>Hire price</span><b>' + money(c.cost) + '</b></div><div class="kv"><span>Booking fee (' + Math.round(feeShare() * 1000) / 10 + '%)</span><b>' + money(c.fee) + '</b></div><div class="kv"><span>Paid so far</span><b>' + money(c.paid) + '</b></div><div class="kv tot"><span>Still to pay</span><b>' + money(Math.max(c.cost - c.paid, 0)) + '</b></div></div>' +
+      '<div class="sub">' + esc(milesLine(b)) + (fuel != null ? ' (estimate)' : '') + '</div>', true) +
+      fold('Documents', '<div class="row"><button class="btn" data-act="doc" data-kind="quote" data-id="' + b.id + '">Quote PDF</button><button class="btn" data-act="doc" data-kind="contract" data-id="' + b.id + '">Contract PDF</button><button class="btn" data-act="doc" data-kind="invoice" data-id="' + b.id + '">Invoice PDF</button></div>' +
+      '<div class="sub">On a phone the share sheet opens with the PDF attached, so you can choose Mail or Gmail and press send.' + (b.email ? ' Client email: ' + esc(b.email) : ' Add the client email below first.') + '</div>' +
+      (b.contract_file ? '<div class="row"><span>Contract on file: ' + esc(b.contract_file.split('/').pop()) + '</span><button class="btn2" data-act="openfile" data-path="' + esc(b.contract_file) + '">Open</button></div>' : '<div class="sub">No contract filed yet. Making the contract PDF files it in Contracts / ' + esc((b.hire_date || '').slice(0, 4)) + '.</div>'), false) +
+      fold('Edit booking', bookingForm(b, null, true), !b.hire_date);
   }
 
   function gcalLink(b) {
@@ -409,7 +410,7 @@
       '<section class="card stack"><h2>Fuel</h2><div class="form">' + f('hector_fuel_litre', 'Hector price per litre (£, unleaded)', 'number', 'step="0.01"') + f('hector_cost_per_mile', 'Hector cost per mile (£)', 'number', 'step="0.001"') + f('helga_fuel_litre', 'Helga price per litre (£, super unleaded)', 'number', 'step="0.01"') + f('helga_cost_per_mile', 'Helga cost per mile (£)', 'number', 'step="0.001"') + '</div></section>' +
       '<section class="card stack"><h2>Payment details</h2><div class="form">' + f('payee_name', 'Payee name', 'text') + f('sort_code', 'Sort code', 'text') + f('account_number', 'Account number', 'text') + '</div></section>' +
       '<section class="card stack"><h2>Business details</h2><div class="form">' + f('business_name', 'Business name', 'text') + f('owner', 'Owner name', 'text') + f('website', 'Website', 'text') + f('phone', 'Phone', 'tel') + f('email', 'Email', 'email') + f('address', 'Address', 'text') + '</div></section>' +
-      versionCard() + '<div><button class="btn" type="submit">Save settings</button></div></form><div><button class="btn2" data-act="signout">Sign out</button></div>';
+      versionCard() + '<div class="savebar"><button class="btn" type="submit">Save settings</button></div></form><div><button class="btn2" data-act="signout">Sign out</button></div>';
   }
 
   /* ---------- render and routes ---------- */

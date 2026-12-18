@@ -1,6 +1,15 @@
 {
- "version": "1.5.11",
+ "version": "1.5.12",
  "history": [
+  {
+   "version": "1.5.12",
+   "date": "18 Dec 2026",
+   "notes": [
+    "Home: a Needs you box at the top for accepted quotes and signed agreements waiting for you; shorter lists",
+    "Save buttons stay on screen while you fill in Settings and booking forms",
+    "Booking page: agreement status and next steps first, then Money, Documents and Edit booking as fold-away sections"
+   ]
+  },
   {
    "version": "1.5.11",
    "date": "18 Dec 2026",
