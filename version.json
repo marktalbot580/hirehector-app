@@ -1,6 +1,13 @@
 {
- "version": "1.5.10",
+ "version": "1.5.11",
  "history": [
+  {
+   "version": "1.5.11",
+   "date": "18 Dec 2026",
+   "notes": [
+    "Calendar: quotes the client has accepted, or signed agreements waiting for your approval, now show as (pending) so the date is not missed"
+   ]
+  },
   {
    "version": "1.5.10",
    "date": "18 Dec 2026",

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CFG = window.HH_CONFIG;
-  const APP_VERSION = '1.5.10';
+  const APP_VERSION = '1.5.11';
   const FORCE_PW = /type=(invite|recovery)/.test(location.hash);
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
   const $ = (s, r) => (r || document).querySelector(s);
@@ -297,7 +297,7 @@
     let cells = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((h) => '<div class="h">' + h + '</div>').join('');
     for (let i = 0; i < total; i++) {
       const dn = i - lead + 1, inM = dn >= 1 && dn <= days, iso = inM ? y + '-' + pad(m + 1) + '-' + pad(dn) : '';
-      const evs = inM ? S.bookings.filter((b) => b.hire_date === iso && b.status !== 'quote').map((b) => '<a class="ev" href="#/booking/' + b.id + '" style="background:' + (b.status === 'quote' ? '#FFF0D2' : b.status === 'booked' ? '#DCE7F1' : '#E3F3EA') + '">' + esc(b.client) + '</a>').join('') : '';
+      const evs = inM ? S.bookings.filter((b) => b.hire_date === iso && (b.status !== 'quote' || b.accepted_at)).map((b) => '<a class="ev" href="#/booking/' + b.id + '" style="background:' + (b.status === 'quote' ? '#FFF0D2' : b.status === 'booked' ? '#DCE7F1' : '#E3F3EA') + '">' + esc(b.client) + (b.status === 'quote' ? ' (pending)' : '') + '</a>').join('') : '';
       cells += '<div class="' + (inM ? '' : 'o') + '">' + (inM ? (iso === TODAY ? '<span class="t">' + dn + '</span>' : '<b>' + dn + '</b>') : '') + evs + '</div>';
     }
     const up = S.bookings.filter((b) => b.hire_date >= TODAY && b.status === 'booked');
