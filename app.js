@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CFG = window.HH_CONFIG;
-  const APP_VERSION = '1.5.9';
+  const APP_VERSION = '1.5.10';
   const FORCE_PW = /type=(invite|recovery)/.test(location.hash);
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
   const $ = (s, r) => (r || document).querySelector(s);
@@ -47,6 +47,7 @@
   function compact(iso) { const p = iso.split('-'); return p[2] + p[1] + p[0]; }
   function safeName(n) { return String(n).replace(/[^A-Za-z0-9._-]/g, '_'); }
   function taxYearOf(iso) { const d = pd(iso); return d >= new Date(d.getFullYear(), 3, 6) ? d.getFullYear() : d.getFullYear() - 1; }
+  function bookingYears() { return Array.from(new Set(S.bookings.map((b) => (b.hire_date || '').slice(0, 4)).filter(Boolean))).sort().reverse(); }
   function inTax(iso, y) { return !!iso && iso >= y + '-04-06' && iso <= (y + 1) + '-04-05'; }
   function getSettings() { const o = {}; Object.keys(S.settings).forEach((k) => { o[k] = S.settings[k]; }); return o; }
   async function run(fn) { try { return await fn(); } catch (e) { console.error(e); toast(e.message || 'Something went wrong'); } }
@@ -112,7 +113,7 @@
 
   function bookingRow(b) {
     const d = b.hire_date ? pd(b.hire_date) : null;
-    return '<a class="item" href="#/booking/' + b.id + '"><div class="date"><span>' + (d ? MON[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2) : '') + '</span><b>' + (d ? d.getDate() : '-') + '</b></div>' +
+    return '<a class="item" href="#/booking/' + b.id + '"><div class="date"><span>' + (d ? MON[d.getMonth()] : '') + '</span><b>' + (d ? d.getDate() : '-') + '</b><span>' + (d ? d.getFullYear() : '') + '</span></div>' +
       '<div class="grow"><div style="font-weight:700">' + esc(b.client) + '</div><div class="sub">' + vanDots(b) + ' ' + esc(vanLabel(b)) + (b.journey ? ' · ' + esc(b.journey) : '') + '</div><div class="sub">' + esc(milesLine(b)) + '</div></div>' +
       '<div style="text-align:right">' + chip(b.status) + (due(b) ? '<div style="font-weight:700;color:#9B2C26;margin-top:4px">' + money(due(b)) + ' to pay</div>' : '<div class="sub" style="margin-top:4px">' + money(b.paid) + ' of ' + money(b.cost) + '</div>') + '</div></a>';
   }
@@ -135,7 +136,7 @@
   }
 
   function viewBookings() {
-    const yrs = ['all'].concat(Array.from(new Set(S.bookings.map((b) => (b.hire_date || '').slice(0, 4)).filter(Boolean))).sort());
+    const yrs = ['all'].concat(bookingYears());
     const sts = [['all', 'All'], ['complete', 'Complete'], ['booked', 'Booked'], ['quote', 'Quote'], ['refund', 'Refunded']];
     const rows = S.bookings.filter((b) => (S.filters.year === 'all' || (b.hire_date || '').slice(0, 4) === S.filters.year) && (S.filters.status === 'all' || b.status === S.filters.status)).slice().reverse();
     const sum = (f) => rows.reduce((t, b) => t + f(b), 0);
@@ -306,8 +307,8 @@
   }
 
   function viewContracts() {
-    const years = Array.from(new Set(S.bookings.map((b) => (b.hire_date || '').slice(0, 4)).filter(Boolean))).sort();
-    if (!S.contractYear || years.indexOf(S.contractYear) < 0) S.contractYear = years.indexOf(String(new Date().getFullYear() + 1)) >= 0 ? String(new Date().getFullYear() + 1) : years[years.length - 1];
+    const years = bookingYears();
+    if (!S.contractYear || years.indexOf(S.contractYear) < 0) S.contractYear = years.indexOf(String(new Date().getFullYear() + 1)) >= 0 ? String(new Date().getFullYear() + 1) : years[0];
     const rows = S.bookings.filter((b) => (b.hire_date || '').slice(0, 4) === S.contractYear);
     return '<header><div class="sub">Filed by the year of the hire</div><h1>Contracts</h1></header>' +
       '<div class="grid">' + years.map((y) => { const n = S.bookings.filter((b) => (b.hire_date || '').slice(0, 4) === y); const f = n.filter((b) => b.contract_file).length; return '<button class="card" data-act="cyear" data-v="' + y + '" style="text-align:left;cursor:pointer;' + (y === S.contractYear ? 'border:2px solid #2B2620;background:#EBE2D0' : '') + '"><div style="font-size:22px;font-weight:700">' + y + '</div><div class="sub">' + n.length + ' bookings · ' + f + ' on file</div></button>'; }).join('') + '</div>' +
@@ -352,7 +353,7 @@
     if (S.taxYear == null) S.taxYear = taxYearOf(TODAY);
     const y = S.taxYear, inc = incomeLines(y), exp = expenseLines(y);
     const incSum = inc.reduce((t, b) => t + num(b.paid), 0), expSum = exp.reduce((t, e) => t + e.amount, 0);
-    const years = []; for (let k = 2021; k <= taxYearOf(TODAY) + 1; k++) years.push(k);
+    const years = []; for (let k = taxYearOf(TODAY) + 1; k >= 2021; k--) years.push(k);
     const cats = ['Fuel', 'Insurance', 'Servicing', 'Other'];
     return '<header class="row sp"><div><div class="sub">Receipts, costs and the year-end sheet</div><h1>Accounts</h1></div><div class="row"><div class="fld"><label for="ty">Tax year</label><select id="ty" data-change="taxyear">' + years.map((k) => '<option value="' + k + '"' + (k === y ? ' selected' : '') + '>' + k + '/' + String(k + 1).slice(2) + '</option>').join('') + '</select></div></div></header>' +
       '<div class="grid"><div class="card tile"><div class="eyebrow">Income</div><div class="n">' + money(incSum) + '</div></div><div class="card tile"><div class="eyebrow">Expenses</div><div class="n">' + money(expSum) + '</div></div><div class="card tile"><div class="eyebrow">Profit before tax</div><div class="n" style="color:#14633C">' + money(incSum - expSum) + '</div></div></div>' +
@@ -402,7 +403,7 @@
   function viewSettings() {
     if (!S.latest && !S.latestErr && !S.checking) { S.checking = true; setTimeout(checkUpdate, 50); }
     const f = (k, label, type, extra) => '<div class="fld"><label for="g_' + k + '">' + label + '</label><input id="g_' + k + '" name="' + k + '" type="' + type + '" ' + (extra || '') + ' value="' + esc(k === 'booking_fee_share' ? Math.round(feeShare() * 10000) / 100 : setting(k, '')) + '"></div>';
-    return '<header class="row sp"><div><div class="sub">Used on every new quote, invoice and contract</div><h1>Settings</h1></div></header><form class="stack" data-form="settings">' +
+    return '<header class="row sp"><div><div class="sub">Used on every new quote, invoice and contract</div><h1>Settings</h1><div class="sub">Version ' + esc(APP_VERSION) + '</div></div></header><form class="stack" data-form="settings">' +
       '<section class="card stack"><h2>Van prices</h2><div class="form">' + f('hector_price', 'Hector starting price (£)', 'number', 'step="5"') + f('helga_price', 'Helga starting price (£)', 'number', 'step="5"') + f('pair_discount', 'Two-van discount (£)', 'number', 'step="5"') + '</div></section>' +
       '<section class="card stack"><h2>Booking fee</h2><div class="form">' + f('booking_fee_share', 'Booking fee (% of total)', 'number', 'step="0.01"') + '</div></section>' +
       '<section class="card stack"><h2>Fuel</h2><div class="form">' + f('hector_fuel_litre', 'Hector price per litre (£, unleaded)', 'number', 'step="0.01"') + f('hector_cost_per_mile', 'Hector cost per mile (£)', 'number', 'step="0.001"') + f('helga_fuel_litre', 'Helga price per litre (£, super unleaded)', 'number', 'step="0.01"') + f('helga_cost_per_mile', 'Helga cost per mile (£)', 'number', 'step="0.001"') + '</div></section>' +
